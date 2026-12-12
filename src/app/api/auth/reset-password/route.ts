@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { db } from '@/lib/database/client'
-import { validatePasswordResetToken } from '@/lib/auth/password-reset'
+import { hashToken, validatePasswordResetToken } from '@/lib/auth/password-reset'
 import bcrypt from 'bcryptjs'
 import { logger } from '@/lib/utils/logger'
 import { normalizeEmail } from '@/lib/utils/email'
@@ -61,6 +61,23 @@ export async function POST(request: Request) {
       )
     }
 
+    // Single-use token: request-reset logs each token and supersedes older
+    // ones, so a live row must exist for this exact token. Missing row means
+    // the link was already used or superseded by a newer request.
+    const tokenRow = await db
+      .selectFrom('password_resets')
+      .select('token')
+      .where('email', '=', payload.email)
+      .where('token', '=', hashToken(token))
+      .executeTakeFirst()
+
+    if (!tokenRow) {
+      return NextResponse.json(
+        { error: 'Invalid or expired reset token' },
+        { status: 400 }
+      )
+    }
+
     // Hash new password
     const hashedPassword = await bcrypt.hash(password, 10)
 
@@ -69,6 +86,13 @@ export async function POST(request: Request) {
       .updateTable('users')
       .set({ password: hashedPassword })
       .where('id', '=', user.id)
+      .execute()
+
+    // Consume the token so this link cannot be replayed
+    await db
+      .deleteFrom('password_resets')
+      .where('email', '=', payload.email)
+      .where('token', '=', hashToken(token))
       .execute()
 
     return NextResponse.json({
