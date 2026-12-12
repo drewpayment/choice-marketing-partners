@@ -2,13 +2,6 @@ import { db } from '@/lib/database/client'
 import dayjs from 'dayjs'
 import { logger } from '@/lib/utils/logger'
 import type { UserContext } from '@/lib/auth/types'
-import type {
-  Sale as Invoice,
-  Override,
-  Expense,
-  InvoiceSaveRequest,
-  PayStatementDetailResponse as InvoiceSaveResult
-} from '@/types/database'
 
 /**
  * Convert MM-DD-YYYY date format to YYYY-MM-DD for database
@@ -45,6 +38,7 @@ export interface Invoice {
   wkending: string
   created_at?: Date
   updated_at?: Date
+  custom_fields?: Record<string, unknown> | null
 }
 
 export interface Override {
@@ -274,7 +268,8 @@ export class InvoiceRepository {
         issue_date: new Date(),
         wkending: new Date(),
         created_at: new Date(),
-        updated_at: new Date()
+        updated_at: new Date(),
+        custom_fields: null
       }]
     }
 
@@ -387,277 +382,6 @@ export class InvoiceRepository {
     }
   }
 
-  /**
-   * Save invoice data (simplified version for testing)
-   */
-  async saveInvoiceData(request: InvoiceSaveRequest, userContext: UserContext): Promise<InvoiceSaveResult> {
-    if (!userContext.isAdmin && !userContext.isManager) {
-      throw new Error('Insufficient permissions')
-    }
-    if (!userContext.isAdmin && userContext.isManager) {
-      if (!userContext.managedEmployeeIds?.includes(request.agentId)) {
-        throw new Error('Access denied: agent not in your direct reports')
-      }
-    }
-
-    logger.log('🚀 Starting simplified saveInvoiceData')
-    logger.log('📝 Request data:', {
-      agentId: request.agentId,
-      vendorId: request.vendorId,
-      salesCount: request.sales.length,
-      overridesCount: request.overrides.length,
-      expensesCount: request.expenses.length
-    })
-
-    const formattedIssueDate = formatDateForDB(request.issueDate)
-    const formattedWeekending = formatDateForDB(request.weekending)
-    const now = new Date()
-
-    try {
-      // Process sales records one by one (no transaction for now)
-      const savedSales: Invoice[] = []
-      
-      for (const sale of request.sales) {
-        logger.log('� Processing sale:', {
-          invoiceId: sale.invoiceId,
-          firstName: sale.firstName,
-          lastName: sale.lastName,
-          amount: sale.amount
-        })
-
-        const saleData = {
-          vendor: request.vendorId.toString(),
-          sale_date: dayjs(sale.saleDate, 'MM-DD-YYYY').toDate(),
-          first_name: sale.firstName,
-          last_name: sale.lastName,
-          address: sale.address,
-          city: sale.city,
-          status: sale.status,
-          amount: sale.amount.toString(),
-          agentid: request.agentId,
-          issue_date: dayjs(formattedIssueDate, 'YYYY-MM-DD').toDate(),
-          wkending: dayjs(formattedWeekending, 'YYYY-MM-DD').toDate(),
-          updated_at: now,
-          custom_fields: sale.custom_fields ? JSON.stringify(sale.custom_fields) : null,
-        }
-
-        if (sale.invoiceId && sale.invoiceId > 0) {
-          logger.log('🔄 Updating existing invoice:', sale.invoiceId)
-          
-          // Simple update without transaction
-          await db
-            .updateTable('invoices')
-            .set(saleData)
-            .where('invoice_id', '=', sale.invoiceId)
-            .execute()
-            
-          logger.log('✅ Updated invoice:', sale.invoiceId)
-          
-          savedSales.push({
-            invoice_id: sale.invoiceId,
-            vendor: saleData.vendor,
-            sale_date: dayjs(saleData.sale_date).format('YYYY-MM-DD'),
-            first_name: saleData.first_name,
-            last_name: saleData.last_name,
-            address: saleData.address,
-            city: saleData.city,
-            status: saleData.status,
-            amount: sale.amount,
-            agentid: saleData.agentid,
-            issue_date: dayjs(saleData.issue_date).format('YYYY-MM-DD'),
-            wkending: dayjs(saleData.wkending).format('YYYY-MM-DD')
-          })
-        } else {
-          logger.log('➕ Creating new invoice')
-          
-          // Postgres never populates InsertResult.insertId — return the PK instead.
-          const result = await db
-            .insertInto('invoices')
-            .values({
-              ...saleData,
-              created_at: now
-            })
-            .returning('invoice_id')
-            .executeTakeFirstOrThrow()
-
-          const newInvoiceId = result.invoice_id
-          logger.log('✅ Created new invoice:', newInvoiceId)
-
-          savedSales.push({
-            invoice_id: newInvoiceId,
-            vendor: saleData.vendor,
-            sale_date: dayjs(saleData.sale_date).format('YYYY-MM-DD'),
-            first_name: saleData.first_name,
-            last_name: saleData.last_name,
-            address: saleData.address,
-            city: saleData.city,
-            status: saleData.status,
-            amount: sale.amount,
-            agentid: saleData.agentid,
-            issue_date: dayjs(saleData.issue_date).format('YYYY-MM-DD'),
-            wkending: dayjs(saleData.wkending).format('YYYY-MM-DD')
-          })
-        }
-      }
-
-      logger.log('✅ All sales processed successfully')
-
-      // Return simplified result
-      return {
-        sales: savedSales,
-        overrides: [], // Skip for now
-        expenses: [],  // Skip for now
-        payroll: {
-          id: 0,
-          agent_id: request.agentId,
-          agent_name: 'Test Agent',
-          amount: savedSales.reduce((sum, sale) => sum + sale.amount, 0),
-          vendor_id: request.vendorId,
-          pay_date: request.issueDate,
-          is_paid: false
-        }
-      }
-    } catch (error) {
-      logger.error('❌ Error in simplified saveInvoiceData:', error)
-      throw error
-    }
-  }
-
-  /**
-   * Delete single invoice with audit trail
-   */
-  async deleteInvoice(invoiceId: number, userContext: UserContext, deletedBy?: number, reason?: string, ipAddress?: string): Promise<boolean> {
-    if (!userContext.isAdmin) {
-      throw new Error('Admin access required')
-    }
-
-    return await db.transaction().execute(async (trx) => {
-      // Get invoice data before deletion for audit trail
-      let previousInvoice = null
-      if (deletedBy) {
-        previousInvoice = await trx
-          .selectFrom('invoices')
-          .selectAll()
-          .where('invoice_id', '=', invoiceId)
-          .executeTakeFirst()
-      }
-
-      // Delete the invoice
-      const result = await trx
-        .deleteFrom('invoices')
-        .where('invoice_id', '=', invoiceId)
-        .execute()
-
-      // Create audit record if user provided and invoice existed
-      if (deletedBy && previousInvoice) {
-        try {
-          await invoiceAuditRepository.createAuditRecord(
-            invoiceId,
-            'DELETE',
-            {
-              vendor: previousInvoice.vendor,
-              sale_date: previousInvoice.sale_date,
-              first_name: previousInvoice.first_name,
-              last_name: previousInvoice.last_name,
-              address: previousInvoice.address,
-              city: previousInvoice.city,
-              status: previousInvoice.status,
-              amount: parseFloat(previousInvoice.amount),
-              agentid: previousInvoice.agentid,
-              issue_date: previousInvoice.issue_date,
-              wkending: previousInvoice.wkending
-            },
-            null, // No current data for DELETE
-            deletedBy,
-            reason,
-            ipAddress
-          )
-        } catch (auditError) {
-          logger.error('Failed to create audit record for invoice deletion:', auditError)
-          // Continue with the transaction - don't fail the delete due to audit issues
-        }
-      }
-
-      return result.length > 0
-    })
-  }
-
-  /**
-   * Bulk delete invoices with audit trail
-   */
-  async deleteInvoices(
-    invoiceIds: number[],
-    userContext: UserContext,
-    deletedBy?: number,
-    reason?: string,
-    ipAddress?: string
-  ): Promise<{ deletedCount: number; expectedCount: number }> {
-    if (!userContext.isAdmin) {
-      throw new Error('Admin access required')
-    }
-
-    return await db.transaction().execute(async (trx) => {
-      let deletedCount = 0
-
-      // Process each invoice individually to capture audit trail
-      for (const invoiceId of invoiceIds) {
-        // Get invoice data before deletion for audit trail
-        let previousInvoice = null
-        if (deletedBy) {
-          previousInvoice = await trx
-            .selectFrom('invoices')
-            .selectAll()
-            .where('invoice_id', '=', invoiceId)
-            .executeTakeFirst()
-        }
-
-        // Delete the invoice
-        const result = await trx
-          .deleteFrom('invoices')
-          .where('invoice_id', '=', invoiceId)
-          .execute()
-
-        if (result.length > 0) {
-          deletedCount++
-
-          // Create audit record if user provided and invoice existed
-          if (deletedBy && previousInvoice) {
-            try {
-              await invoiceAuditRepository.createAuditRecord(
-                invoiceId,
-                'DELETE',
-                {
-                  vendor: previousInvoice.vendor,
-                  sale_date: previousInvoice.sale_date,
-                  first_name: previousInvoice.first_name,
-                  last_name: previousInvoice.last_name,
-                  address: previousInvoice.address,
-                  city: previousInvoice.city,
-                  status: previousInvoice.status,
-                  amount: parseFloat(previousInvoice.amount),
-                  agentid: previousInvoice.agentid,
-                  issue_date: previousInvoice.issue_date,
-                  wkending: previousInvoice.wkending
-                },
-                null, // No current data for DELETE
-                deletedBy,
-                reason,
-                ipAddress
-              )
-            } catch (auditError) {
-              logger.error('Failed to create audit record for invoice deletion:', auditError)
-              // Continue with the transaction - don't fail the delete due to audit issues
-            }
-          }
-        }
-      }
-
-      return {
-        deletedCount,
-        expectedCount: invoiceIds.length
-      }
-    })
-  }
 
 }
 

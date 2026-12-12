@@ -69,12 +69,20 @@ export class StripeService {
   async createSubscription(
     stripeCustomerId: string,
     stripePriceId: string
-  ): Promise<Stripe.Subscription> {
+  // shortcut: stripe@20 types dropped current_period_* from Subscription; the
+  // pinned API version still returns them — verify against a live payload.
+  ): Promise<Stripe.Subscription & {
+    current_period_start: number
+    current_period_end: number
+  }> {
     return this.stripe.subscriptions.create({
       customer: stripeCustomerId,
       items: [{ price: stripePriceId }],
       payment_behavior: 'default_incomplete',
-    })
+    }) as unknown as Promise<Stripe.Subscription & {
+      current_period_start: number
+      current_period_end: number
+    }>
   }
 
   async cancelSubscription(stripeSubscriptionId: string): Promise<Stripe.Subscription> {

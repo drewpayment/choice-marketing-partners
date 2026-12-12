@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
+import type { Session } from 'next-auth'
 import { authOptions } from '@/lib/auth/config'
 import { FeatureFlagRepository } from '@/lib/repositories/FeatureFlagRepository'
 
-function requireSuperAdmin(session: Awaited<ReturnType<typeof getServerSession>>) {
+function requireSuperAdmin(session: Session | null) {
   if (!session?.user?.isSuperAdmin) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }

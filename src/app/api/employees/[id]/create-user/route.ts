@@ -45,7 +45,13 @@ export async function POST(
     const { role } = createUserSchema.parse(body)
 
     const resolvedParams = await params
-    const employeeId = resolvedParams.id
+    const employeeId = parseInt(resolvedParams.id, 10)
+    if (isNaN(employeeId)) {
+      return NextResponse.json(
+        { error: 'Invalid employee id' },
+        { status: 400 }
+      )
+    }
 
     // Check if employee exists
     const employee = await db
@@ -199,7 +205,7 @@ export async function POST(
 
     if (error instanceof z.ZodError) {
       return NextResponse.json(
-        { error: 'Invalid request data', details: error.errors },
+        { error: 'Invalid request data', details: error.issues },
         { status: 400 }
       )
     }
