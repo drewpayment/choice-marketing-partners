@@ -73,6 +73,13 @@ export const authOptions: NextAuthOptions = {
             // Billing tables may not exist yet — treat as non-subscriber
           }
 
+          // Deactivated employee accounts must not sign in. Subscriber
+          // accounts are billing customers with no active-employee
+          // requirement and keep access.
+          if (employee && employee.is_active !== 1 && !subscriberLink) {
+            return null
+          }
+
           return {
             id: user.id.toString(),
             email: user.email,
