@@ -47,11 +47,36 @@ export async function POST(request: Request) {
       })
     }
 
+    // Throttle: at most one reset email per address per 10 minutes. Refuse
+    // silently with the same anti-enumeration message as an unknown email.
+    const recentReset = await db
+      .selectFrom('password_resets')
+      .select(db.fn.count('token').as('count'))
+      .where('email', '=', user.email)
+      .where(
+        'created_at',
+        '>',
+        new Date(Date.now() - 10 * 60 * 1000)
+      )
+      .executeTakeFirst()
+
+    if (Number(recentReset?.count ?? 0) > 0) {
+      return NextResponse.json({
+        message: 'If an account exists with that email, you will receive a password reset link.',
+      })
+    }
+
     // Generate reset token
     const token = generatePasswordResetToken(user.email, user.id.toString())
     const hashedToken = hashToken(token)
 
-    // Log to password_resets table (audit trail)
+    // Latest-wins: a new request invalidates any earlier link for this
+    // address, then the new token is logged for single-use validation.
+    await db
+      .deleteFrom('password_resets')
+      .where('email', '=', user.email)
+      .execute()
+
     await db
       .insertInto('password_resets')
       .values({
@@ -65,7 +90,7 @@ export async function POST(request: Request) {
     const resetUrl = `${baseUrl}/auth/reset-password?token=${token}`
 
     // Send email via Resend
-    const emailHtml = render(
+    const emailHtml = await render(
       React.createElement(PasswordResetEmail, { resetUrl, email: user.email })
     )
 

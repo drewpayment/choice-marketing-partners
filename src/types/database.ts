@@ -43,7 +43,7 @@ export interface PayStub {
 }
 
 export interface Override {
-  override_id?: number;
+  ovrid: number;
   invoice_id?: number;
   vendor: string;
   name: string;
@@ -58,7 +58,7 @@ export interface Override {
 }
 
 export interface Expense {
-  expense_id?: number;
+  expid: number;
   invoice_id?: number;
   vendor: string;
   type: string;
@@ -78,8 +78,8 @@ export interface PayStatementSaveRequest {
   issueDate: string;
   weekending: string;
   sales: Omit<Sale, 'invoice_id' | 'employee_id' | 'weekending' | 'issue_date' | 'vendor' | 'created_at' | 'updated_at'>[];
-  overrides: Omit<Override, 'override_id' | 'invoice_id' | 'employee_id' | 'weekending' | 'issue_date' | 'vendor' | 'created_at' | 'updated_at'>[];
-  expenses: Omit<Expense, 'expense_id' | 'invoice_id' | 'employee_id' | 'weekending' | 'issue_date' | 'vendor' | 'created_at' | 'updated_at'>[];
+  overrides: Omit<Override, 'ovrid' | 'invoice_id' | 'employee_id' | 'weekending' | 'issue_date' | 'vendor' | 'created_at' | 'updated_at'>[];
+  expenses: Omit<Expense, 'expid' | 'invoice_id' | 'employee_id' | 'weekending' | 'issue_date' | 'vendor' | 'created_at' | 'updated_at'>[];
 }
 
 export interface PayStatementDetailResponse {
@@ -147,9 +147,9 @@ export interface Agent {
 }
 
 export interface AgentWithSalesIds extends Agent {
-  sales_id1: string | null;
-  sales_id2: string | null;
-  sales_id3: string | null;
+  sales_id1?: string | null;
+  sales_id2?: string | null;
+  sales_id3?: string | null;
 }
 
 export interface Vendor {

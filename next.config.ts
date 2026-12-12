@@ -5,11 +5,6 @@ const nextConfig: NextConfig = {
   // Production optimizations
   output: 'standalone',
   poweredByHeader: false,
-  
-  // Ignore TypeScript errors during build for deployment
-  typescript: {
-    ignoreBuildErrors: true,
-  },
 
 
   // Optimize for better hydration handling and performance

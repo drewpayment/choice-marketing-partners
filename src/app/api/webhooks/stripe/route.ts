@@ -35,7 +35,13 @@ export async function POST(request: Request) {
     switch (event.type) {
       case 'customer.subscription.created':
       case 'customer.subscription.updated': {
-        const subscription = event.data.object as Stripe.Subscription
+        // shortcut: stripe@20 types dropped current_period_* from Subscription;
+        // the pinned API version still sends them — verify against a live
+        // webhook payload and re-type properly if that changes.
+        const subscription = event.data.object as Stripe.Subscription & {
+          current_period_start: number
+          current_period_end: number
+        }
 
         const subscriber = await subscriberRepo.getSubscriberByStripeCustomerId(
           subscription.customer as string
@@ -112,7 +118,11 @@ export async function POST(request: Request) {
 
       case 'invoice.paid':
       case 'invoice.payment_succeeded': {
-        const invoice = event.data.object as Stripe.Invoice
+        // shortcut: stripe@20 types dropped payment_intent from Invoice; keep
+        // the field optional so behavior matches today's runtime exactly.
+        const invoice = event.data.object as Stripe.Invoice & {
+          payment_intent?: string | Stripe.PaymentIntent | null
+        }
 
         const subscriber = await subscriberRepo.getSubscriberByStripeCustomerId(
           invoice.customer as string
@@ -153,7 +163,11 @@ export async function POST(request: Request) {
       }
 
       case 'invoice.payment_failed': {
-        const invoice = event.data.object as Stripe.Invoice
+        // shortcut: stripe@20 types dropped payment_intent from Invoice; keep
+        // the field optional so behavior matches today's runtime exactly.
+        const invoice = event.data.object as Stripe.Invoice & {
+          payment_intent?: string | Stripe.PaymentIntent | null
+        }
 
         const subscriber = await subscriberRepo.getSubscriberByStripeCustomerId(
           invoice.customer as string

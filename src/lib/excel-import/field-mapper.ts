@@ -3,6 +3,8 @@
  * Handles fuzzy matching, aliases, and confidence scoring
  */
 
+import { logger } from '@/lib/utils/logger'
+
 export interface FieldDefinition {
   key: string;
   label: string;

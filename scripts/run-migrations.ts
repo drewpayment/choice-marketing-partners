@@ -32,7 +32,8 @@ import type { ClientConfig } from 'pg'
 import { readdir, readFile } from 'fs/promises'
 import { join } from 'path'
 
-const MIGRATIONS_DIR = join(import.meta.dir, '..', 'src', 'lib', 'database', 'migrations')
+// Bun provides import.meta.dir at runtime; TS's lib types don't know it.
+const MIGRATIONS_DIR = join((import.meta as unknown as { dir: string }).dir, '..', 'src', 'lib', 'database', 'migrations')
 
 /**
  * Fixed key for pg_advisory_lock. Session-level, so it is released when the
