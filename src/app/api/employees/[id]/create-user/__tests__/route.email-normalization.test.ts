@@ -148,7 +148,7 @@ describe('POST /api/employees/[id]/create-user — email normalisation', () => {
     // ~93% of production logins are linked by `users`.id = `employees`.id, so
     // dropping this arm would create duplicate login rows.
     expect(probe.sql).toMatch(/"id" = \$\d+ or "email" = \$\d+/)
-    expect(probe.parameters).toContain('42')
+    expect(probe.parameters).toContain(42)
   })
 
   it('writes the same canonical address it probed for', async () => {

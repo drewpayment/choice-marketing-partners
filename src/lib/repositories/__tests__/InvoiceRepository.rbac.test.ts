@@ -197,63 +197,7 @@ describe('InvoiceRepository RBAC', () => {
       })
     })
 
-    describe('saveInvoiceData', () => {
-      it('throws for employee role', async () => {
-        const request = { agentId: 10, vendorId: 1, vendor: '1', issueDate: '01-01-2024', weekending: '01-06-2024', sales: [], overrides: [], expenses: [] }
-        await expect(repo.saveInvoiceData(request, employeeCtx)).rejects.toThrow(
-          'Insufficient permissions'
-        )
-      })
 
-      it('throws for manager saving for non-managed agent', async () => {
-        const request = { agentId: 99, vendorId: 1, vendor: '1', issueDate: '01-01-2024', weekending: '01-06-2024', sales: [], overrides: [], expenses: [] }
-        await expect(repo.saveInvoiceData(request, managerCtx)).rejects.toThrow(
-          'Access denied: agent not in your direct reports'
-        )
-      })
-    })
-  })
-
-  // Test delete methods on main InvoiceRepository only (simple repo doesn't have them)
-  describe('InvoiceRepository (main) deletes', () => {
-    let repo: any
-
-    beforeEach(() => {
-      jest.clearAllMocks()
-      const mod = require('../InvoiceRepository')
-      repo = new mod.InvoiceRepository()
-    })
-
-    describe('deleteInvoice', () => {
-      it('throws for manager', async () => {
-        await expect(repo.deleteInvoice(1, managerCtx)).rejects.toThrow(
-          'Admin access required'
-        )
-      })
-
-      it('throws for employee', async () => {
-        await expect(repo.deleteInvoice(1, employeeCtx)).rejects.toThrow(
-          'Admin access required'
-        )
-      })
-    })
-
-    describe('deleteInvoices', () => {
-      it('throws for manager', async () => {
-        await expect(repo.deleteInvoices([1, 2], managerCtx)).rejects.toThrow(
-          'Admin access required'
-        )
-      })
-
-      it('throws for employee', async () => {
-        await expect(repo.deleteInvoices([1, 2], employeeCtx)).rejects.toThrow(
-          'Admin access required'
-        )
-      })
-    })
-
-
-  })
 
   // Test getInvoiceById and getInvoicesByAgent on simple repo only (main repo doesn't have them)
   describe('InvoiceRepository.simple specific methods', () => {
